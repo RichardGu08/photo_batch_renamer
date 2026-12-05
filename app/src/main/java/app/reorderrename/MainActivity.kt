@@ -30,6 +30,7 @@ import app.reorderrename.ui.MainViewModel
 import app.reorderrename.ui.ProgressState
 import app.reorderrename.ui.RecentFolder
 import app.reorderrename.ui.SortMode
+import app.reorderrename.ui.Step
 import app.reorderrename.ui.UiEvent
 import app.reorderrename.ui.UiState
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -47,10 +48,12 @@ class MainActivity : AppCompatActivity() {
     private var progressBinding: DialogProgressBinding? = null
     private var renderedRecents: List<RecentFolder>? = null
     private var checkingNames = false
+    private lateinit var itemTouchHelper: ItemTouchHelper
+    private var renderedStep: Step? = null
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            viewModel.closeFolder()
+            goBack()
         }
     }
 
@@ -131,7 +134,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupGrid() {
-        adapter = ImageAdapter { item -> viewModel.toggleSelect(item.documentId) }
+        adapter = ImageAdapter(
+            onTileClick = { item -> viewModel.toggleSelect(item.documentId) },
+            onStartDrag = { holder -> itemTouchHelper.startDrag(holder) },
+        )
         binding.grid.layoutManager = GridLayoutManager(this, SPAN_COUNT)
         binding.grid.adapter = adapter
         binding.grid.setHasFixedSize(true)
@@ -141,11 +147,13 @@ class MainActivity : AppCompatActivity() {
         val dragCallback = DragCallback(
             adapter,
             resources.getDimension(R.dimen.ui_drag_elevation),
+            isEnabled = { viewModel.state.value.step == Step.ORDER },
         ) { from, to -> viewModel.move(from, to) }
-        ItemTouchHelper(dragCallback).attachToRecyclerView(binding.grid)
+        itemTouchHelper = ItemTouchHelper(dragCallback)
+        itemTouchHelper.attachToRecyclerView(binding.grid)
 
         binding.toolbar.inflateMenu(R.menu.main_menu)
-        binding.toolbar.setNavigationOnClickListener { viewModel.closeFolder() }
+        binding.toolbar.setNavigationOnClickListener { goBack() }
         binding.toolbar.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 R.id.action_select_all -> {
@@ -164,8 +172,22 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.renameButton.setOnClickListener { onRenameClicked() }
+        binding.renameButton.setOnClickListener { onPrimaryClicked() }
         binding.undoButton.setOnClickListener { confirmUndo() }
+        binding.backButton.setOnClickListener { viewModel.backToSelect() }
+    }
+
+    /** Step 2 -> step 1, step 1 -> start screen. */
+    private fun goBack() {
+        if (viewModel.state.value.step == Step.ORDER) viewModel.backToSelect() else viewModel.closeFolder()
+    }
+
+    private fun onPrimaryClicked() {
+        if (viewModel.state.value.step == Step.ORDER) {
+            onRenameClicked()
+        } else if (!viewModel.goToOrder()) {
+            Toast.makeText(this, R.string.ui_select_first, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun launchPicker() {
@@ -187,21 +209,43 @@ class MainActivity : AppCompatActivity() {
         renderRecents(state.recentFolders)
 
         if (inGrid) {
-            binding.toolbar.title = state.folderName
-            binding.toolbar.subtitle = getString(R.string.ui_subtitle, state.selectedCount, state.items.size)
-            adapter.submit(state.items, state.selected)
+            val ordering = state.step == Step.ORDER
+            if (ordering) {
+                val n = state.ordered.size
+                binding.toolbar.title = getString(R.string.ui_order_title)
+                binding.toolbar.subtitle = resources.getQuantityString(R.plurals.ui_order_subtitle, n, n)
+                adapter.submit(
+                    state.ordered,
+                    state.ordered.mapTo(HashSet()) { it.documentId },
+                    ImageAdapter.Mode.ORDER,
+                )
+                binding.renameButton.text = resources.getQuantityString(R.plurals.ui_rename_button, n, n)
+            } else {
+                val n = state.selectedCount
+                binding.toolbar.title = state.folderName
+                binding.toolbar.subtitle = getString(R.string.ui_subtitle, n, state.items.size)
+                adapter.submit(state.items, state.selected, ImageAdapter.Mode.SELECT)
+                binding.renameButton.text = resources.getQuantityString(R.plurals.ui_next_button, n, n)
+            }
+            if (renderedStep != null && renderedStep != state.step) binding.grid.scrollToPosition(0)
+            renderedStep = state.step
+
+            binding.hintText.visibility = if (ordering) View.VISIBLE else View.GONE
+            binding.undoButton.visibility = if (ordering) View.GONE else View.VISIBLE
+            binding.backButton.visibility = if (ordering) View.VISIBLE else View.GONE
+            binding.renameButton.setIconResource(if (ordering) R.drawable.ui_ic_edit else R.drawable.ui_ic_sort)
 
             binding.loading.visibility = if (state.loading && state.items.isEmpty()) View.VISIBLE else View.GONE
             binding.emptyText.visibility = if (!state.loading && state.items.isEmpty()) View.VISIBLE else View.GONE
 
-            val n = state.selectedCount
-            binding.renameButton.text = resources.getQuantityString(R.plurals.ui_rename_button, n, n)
             binding.renameButton.isEnabled = state.progress == null
             binding.undoButton.isEnabled = state.hasUndo && state.progress == null
+            binding.backButton.isEnabled = state.progress == null
 
             renderMenu(state)
         } else {
-            adapter.submit(emptyList(), emptySet())
+            renderedStep = null
+            adapter.submit(emptyList(), emptySet(), ImageAdapter.Mode.SELECT)
         }
 
         renderProgress(state.progress)
@@ -218,6 +262,7 @@ class MainActivity : AppCompatActivity() {
                 item.setIcon(R.drawable.ui_ic_select_all)
             }
             item.isEnabled = state.items.isNotEmpty()
+            item.isVisible = state.step == Step.SELECT
         }
         menu.findItem(R.id.action_sort)?.let { item ->
             if (state.sortMode == SortMode.NAME) {

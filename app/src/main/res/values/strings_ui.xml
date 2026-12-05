@@ -19,6 +19,20 @@
     <string name="ui_select_first">Select images first</string>
     <string name="ui_selected">Selected</string>
     <string name="ui_not_selected">Not selected</string>
+    <plurals name="ui_next_button">
+        <item quantity="one">Next: arrange %d image</item>
+        <item quantity="other">Next: arrange %d images</item>
+    </plurals>
+
+    <!-- Order step -->
+    <string name="ui_order_title">Arrange order</string>
+    <plurals name="ui_order_subtitle">
+        <item quantity="one">%d image</item>
+        <item quantity="other">%d images</item>
+    </plurals>
+    <string name="ui_order_hint">Touch and hold a photo, then drag it to its new spot. The numbers are the new file names.</string>
+    <string name="ui_order_tile_description">Number %1$s, %2$s</string>
+    <string name="ui_back_to_select">Back</string>
     <plurals name="ui_rename_button">
         <item quantity="one">Rename %d file</item>
         <item quantity="other">Rename %d files</item>
@@ -29,7 +43,7 @@
         <item quantity="one">Rename %d file?</item>
         <item quantity="other">Rename %d files?</item>
     </plurals>
-    <string name="ui_confirm_note">Files are numbered in grid order. You can undo this afterwards.</string>
+    <string name="ui_confirm_note">Files are numbered in the order you arranged. You can undo this afterwards.</string>
     <string name="ui_preview_line">%1$s → %2$s</string>
     <string name="ui_preview_ellipsis">…</string>
     <string name="ui_rename">Rename</string>

@@ -27,6 +27,9 @@ import kotlinx.coroutines.launch
 
 enum class SortMode { NAME, DATE }
 
+/** Step 1: pick images. Step 2: drag them into the order they'll be numbered in. */
+enum class Step { SELECT, ORDER }
+
 data class RecentFolder(val uri: Uri, val name: String)
 
 /** Progress of a running rename ([undo] = false) or undo ([undo] = true). */
@@ -44,6 +47,9 @@ data class UiState(
     val hasUndo: Boolean = false,
     val recentFolders: List<RecentFolder> = emptyList(),
     val progress: ProgressState? = null,
+    val step: Step = Step.SELECT,
+    /** Selected images in the order they'll be numbered (step 2). */
+    val ordered: List<ImageItem> = emptyList(),
 ) {
     val selectedCount: Int get() = selected.size
     val allSelected: Boolean get() = items.isNotEmpty() && selected.size == items.size
@@ -107,6 +113,8 @@ class MainViewModel(
                 selected = emptySet(),
                 sortMode = SortMode.NAME,
                 hasUndo = computeHasUndo(treeUri),
+                step = Step.SELECT,
+                ordered = emptyList(),
             )
         }
         refreshRecents()
@@ -162,11 +170,20 @@ class MainViewModel(
                 val ids = sorted.mapTo(HashSet()) { it.documentId }
                 val selected: Set<String> =
                     if (clearSelection) emptySet() else current.selected.filterTo(HashSet()) { it in ids }
+                val byId = sorted.associateBy { it.documentId }
+                val ordered = if (clearSelection) {
+                    emptyList()
+                } else {
+                    current.ordered.mapNotNull { byId[it.documentId] }.filter { it.documentId in selected }
+                }
+                val step = if (clearSelection || ordered.isEmpty()) Step.SELECT else current.step
                 current.copy(
                     items = sorted,
                     selected = selected,
                     loading = false,
                     hasUndo = computeHasUndo(treeUri),
+                    step = step,
+                    ordered = ordered,
                 )
             }
         }
@@ -175,6 +192,7 @@ class MainViewModel(
     // ---- Selection & order --------------------------------------------------------------------
 
     fun toggleSelect(documentId: String) {
+        if (_state.value.step != Step.SELECT) return
         _state.update {
             val next = if (documentId in it.selected) it.selected - documentId else it.selected + documentId
             it.copy(selected = next)
@@ -191,21 +209,44 @@ class MainViewModel(
         }
     }
 
+    /**
+     * Go to step 2. Images kept from an earlier visit keep their arranged order; newly selected
+     * ones are added at the end in grid order. Returns false if nothing is selected.
+     */
+    fun goToOrder(): Boolean {
+        val s = _state.value
+        if (s.selected.isEmpty()) return false
+        val selectedItems = s.items.filter { it.documentId in s.selected }
+        val byId = selectedItems.associateBy { it.documentId }
+        val kept = s.ordered.mapNotNull { byId[it.documentId] }
+        val keptIds = kept.mapTo(HashSet()) { it.documentId }
+        val ordered = kept + selectedItems.filter { it.documentId !in keptIds }
+        _state.update { it.copy(step = Step.ORDER, ordered = ordered) }
+        return true
+    }
+
+    fun backToSelect() {
+        _state.update { it.copy(step = Step.SELECT) }
+    }
+
+    /** Drag move in step 2. */
     fun move(from: Int, to: Int) {
         _state.update {
-            if (from !in it.items.indices || to !in it.items.indices || from == to) {
+            if (it.step != Step.ORDER || from !in it.ordered.indices || to !in it.ordered.indices || from == to) {
                 it
             } else {
-                val list = it.items.toMutableList()
+                val list = it.ordered.toMutableList()
                 val moved = list.removeAt(from)
                 list.add(to, moved)
-                it.copy(items = list)
+                it.copy(ordered = list)
             }
         }
     }
 
     fun setSort(mode: SortMode) {
-        _state.update { it.copy(sortMode = mode, items = sortItems(it.items, mode)) }
+        _state.update {
+            it.copy(sortMode = mode, items = sortItems(it.items, mode), ordered = sortItems(it.ordered, mode))
+        }
     }
 
     fun toggleSort() {
@@ -222,10 +263,10 @@ class MainViewModel(
 
     // ---- Rename -------------------------------------------------------------------------------
 
-    /** Selected items in grid order -> new names. Empty if nothing is selected. */
+    /** Arranged items (step 2) -> new names. Empty if nothing is arranged. */
     fun buildPlan(): List<RenameEntry> {
         val s = _state.value
-        val names = s.items.filter { it.documentId in s.selected }.map { it.name }
+        val names = s.ordered.map { it.name }
         if (names.isEmpty()) return emptyList()
         return RenamePlanner.plan(names)
     }

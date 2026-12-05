@@ -43,10 +43,12 @@ Every time you change files in the repository, a new APK is built and replaces t
 1. Open **Reorder Rename** and tap **Choose folder**. Pick the folder with your images and
    tap **Use this folder → Allow**. (Recently used folders appear on the start screen.)
 2. The images appear in a grid, sorted by name. Use the toolbar to sort by date instead.
-3. **Tap** images to select the ones to rename (or use **Select all**). Each selected image
-   shows the number it will get.
-4. **Long-press and drag** an image to move it to a different position.
+3. **Step 1 – select:** tap images to select the ones to rename (or use **Select all**),
+   then tap **Next: arrange N images**.
+4. **Step 2 – arrange:** only the selected images are shown, each with the number it will
+   get. **Touch and hold** a photo for a moment, then drag it to its new spot. Tap **Back**
+   to change the selection (your arrangement is kept).
 5. Tap **Rename N files**, check the preview, and confirm.
-6. Made a mistake? Tap **Undo** to restore the previous names.
+6. Made a mistake? Back on step 1, tap **Undo** to restore the previous names.
 
 Supported images: `.jpg`, `.jpeg`, `.png`, `.webp`. File extensions are kept as they were.

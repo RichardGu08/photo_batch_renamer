@@ -3,17 +3,24 @@ package app.reorderrename.ui
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 
-/** Long-press drag in all four directions, no swipe. Lifts the dragged tile. */
+/**
+ * Drag in all four directions, no swipe. Lifts the dragged tile.
+ * Drags are started by the adapter (short hold) and only while [isEnabled] is true.
+ */
 class DragCallback(
     private val adapter: ImageAdapter,
     private val liftElevationPx: Float,
+    private val isEnabled: () -> Boolean,
     private val onMoved: (from: Int, to: Int) -> Unit,
 ) : ItemTouchHelper.SimpleCallback(
     ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT,
     0,
 ) {
 
-    override fun isLongPressDragEnabled(): Boolean = true
+    override fun isLongPressDragEnabled(): Boolean = false
+
+    override fun getDragDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int =
+        if (isEnabled()) super.getDragDirs(recyclerView, viewHolder) else 0
 
     override fun isItemViewSwipeEnabled(): Boolean = false
 

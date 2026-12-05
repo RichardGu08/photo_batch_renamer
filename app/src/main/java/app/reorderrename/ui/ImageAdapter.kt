@@ -1,7 +1,11 @@
 package app.reorderrename.ui
 
+import android.annotation.SuppressLint
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
@@ -10,38 +14,57 @@ import app.reorderrename.data.ImageItem
 import app.reorderrename.databinding.ItemImageBinding
 import coil.dispose
 import coil.load
+import kotlin.math.abs
 
 /**
- * Grid of thumbnails. Selected tiles get an order badge (1-based position among selected tiles
- * in grid order) and a filled check circle; unselected tiles are slightly dimmed.
+ * Grid of thumbnails, used for both steps:
+ * - [Mode.SELECT]: tap toggles selection; check circle shown; unselected tiles slightly dimmed.
+ * - [Mode.ORDER]: only the selected images; each shows its future number (zero-padded);
+ *   touch-and-hold briefly (no long press needed) starts a drag via [onStartDrag].
  */
 class ImageAdapter(
     private val onTileClick: (ImageItem) -> Unit,
+    private val onStartDrag: (RecyclerView.ViewHolder) -> Unit,
 ) : RecyclerView.Adapter<ImageAdapter.Holder>() {
 
-    class Holder(val binding: ItemImageBinding) : RecyclerView.ViewHolder(binding.root)
+    enum class Mode { SELECT, ORDER }
 
-    private data class Tile(val item: ImageItem, val selected: Boolean, val badge: Int)
+    class Holder(val binding: ItemImageBinding) : RecyclerView.ViewHolder(binding.root) {
+        var downX = 0f
+        var downY = 0f
+        var startDragRunnable: Runnable? = null
+    }
+
+    private data class Tile(
+        val item: ImageItem,
+        val selected: Boolean,
+        val badge: String?,
+        val showCheck: Boolean,
+    )
+
+    var mode: Mode = Mode.SELECT
+        private set
 
     private var tiles: MutableList<Tile> = mutableListOf()
     private val stableIds = HashMap<String, Long>()
     private var nextStableId = 1L
 
     private var dragging = false
-    private var pending: Pair<List<ImageItem>, Set<String>>? = null
+    private var pending: Triple<List<ImageItem>, Set<String>, Mode>? = null
 
     init {
         setHasStableIds(true)
     }
 
     /** Replace contents. While a drag is in progress the update is deferred until the drop. */
-    fun submit(items: List<ImageItem>, selected: Set<String>) {
+    fun submit(items: List<ImageItem>, selected: Set<String>, newMode: Mode) {
         if (dragging) {
-            pending = items to selected
+            pending = Triple(items, selected, newMode)
             return
         }
         pending = null
-        val newTiles = buildTiles(items, selected)
+        mode = newMode
+        val newTiles = buildTiles(items, selected, newMode)
         val oldTiles = tiles
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = oldTiles.size
@@ -72,9 +95,8 @@ class ImageAdapter(
         dragging = false
         val p = pending
         if (p != null) {
-            submit(p.first, p.second)
+            submit(p.first, p.second, p.third)
         } else {
-            // Recompute badges for the moved order.
             refreshBadges()
         }
     }
@@ -90,15 +112,22 @@ class ImageAdapter(
     private fun refreshBadges() {
         val items = tiles.map { it.item }
         val selected = tiles.filter { it.selected }.mapTo(HashSet()) { it.item.documentId }
-        tiles = buildTiles(items, selected).toMutableList()
+        tiles = buildTiles(items, selected, mode).toMutableList()
         if (tiles.isNotEmpty()) notifyItemRangeChanged(0, tiles.size, PAYLOAD_STATE)
     }
 
-    private fun buildTiles(items: List<ImageItem>, selected: Set<String>): List<Tile> {
-        var order = 0
-        return items.map { item ->
-            val isSelected = item.documentId in selected
-            Tile(item, isSelected, if (isSelected) ++order else 0)
+    private fun buildTiles(items: List<ImageItem>, selected: Set<String>, mode: Mode): List<Tile> {
+        return when (mode) {
+            Mode.SELECT -> items.map { item ->
+                Tile(item, item.documentId in selected, badge = null, showCheck = true)
+            }
+            Mode.ORDER -> {
+                // Same width rule as the renamer: digits of the count.
+                val width = items.size.toString().length
+                items.mapIndexed { index, item ->
+                    Tile(item, true, badge = (index + 1).toString().padStart(width, '0'), showCheck = false)
+                }
+            }
         }
     }
 
@@ -109,14 +138,46 @@ class ImageAdapter(
         return stableIds.getOrPut(id) { nextStableId++ }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val binding = ItemImageBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         val holder = Holder(binding)
+        val slop = ViewConfiguration.get(parent.context).scaledTouchSlop
         binding.root.setOnClickListener {
             val pos = holder.bindingAdapterPosition
-            if (pos != RecyclerView.NO_POSITION && pos < tiles.size) {
+            if (mode == Mode.SELECT && pos != RecyclerView.NO_POSITION && pos < tiles.size) {
                 onTileClick(tiles[pos].item)
             }
+        }
+        // In ORDER mode, a short hold (finger still) picks the tile up; moving first scrolls.
+        binding.root.setOnTouchListener { v, ev ->
+            if (mode != Mode.ORDER) return@setOnTouchListener false
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    holder.downX = ev.rawX
+                    holder.downY = ev.rawY
+                    holder.startDragRunnable?.let { v.removeCallbacks(it) }
+                    val r = Runnable {
+                        if (holder.bindingAdapterPosition != RecyclerView.NO_POSITION) {
+                            v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            onStartDrag(holder)
+                        }
+                    }
+                    holder.startDragRunnable = r
+                    v.postDelayed(r, HOLD_TO_DRAG_MS)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(ev.rawX - holder.downX) > slop || abs(ev.rawY - holder.downY) > slop) {
+                        holder.startDragRunnable?.let { v.removeCallbacks(it) }
+                        holder.startDragRunnable = null
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    holder.startDragRunnable?.let { v.removeCallbacks(it) }
+                    holder.startDragRunnable = null
+                }
+            }
+            false
         }
         return holder
     }
@@ -140,29 +201,39 @@ class ImageAdapter(
 
     override fun onViewRecycled(holder: Holder) {
         super.onViewRecycled(holder)
+        holder.startDragRunnable?.let { holder.itemView.removeCallbacks(it) }
+        holder.startDragRunnable = null
         holder.binding.thumb.dispose()
     }
 
     private fun bindState(holder: Holder, tile: Tile) {
         val b = holder.binding
         val context = b.root.context
-        if (tile.selected) {
-            b.badge.text = tile.badge.toString()
+        if (tile.badge != null) {
+            b.badge.text = tile.badge
             b.badge.visibility = View.VISIBLE
-            b.check.setImageResource(R.drawable.ui_check_selected)
-            b.thumb.alpha = 1f
         } else {
             b.badge.visibility = View.GONE
-            b.check.setImageResource(R.drawable.ui_check_unselected)
-            b.thumb.alpha = UNSELECTED_ALPHA
         }
-        val state = context.getString(if (tile.selected) R.string.ui_selected else R.string.ui_not_selected)
-        b.root.contentDescription = "${tile.item.name}, $state"
+        if (tile.showCheck) {
+            b.check.visibility = View.VISIBLE
+            b.check.setImageResource(if (tile.selected) R.drawable.ui_check_selected else R.drawable.ui_check_unselected)
+        } else {
+            b.check.visibility = View.GONE
+        }
+        b.thumb.alpha = if (tile.selected || !tile.showCheck) 1f else UNSELECTED_ALPHA
+        b.root.contentDescription = if (tile.badge != null) {
+            context.getString(R.string.ui_order_tile_description, tile.badge, tile.item.name)
+        } else {
+            val state = context.getString(if (tile.selected) R.string.ui_selected else R.string.ui_not_selected)
+            "${tile.item.name}, $state"
+        }
     }
 
     private companion object {
         const val PAYLOAD_STATE = "state"
         const val THUMB_SIZE_PX = 300
-        const val UNSELECTED_ALPHA = 0.85f
+        const val UNSELECTED_ALPHA = 0.6f
+        const val HOLD_TO_DRAG_MS = 150L
     }
 }
