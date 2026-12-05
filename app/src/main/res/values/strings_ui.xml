@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Start screen -->
+    <string name="ui_start_headline">Pick a folder</string>
+    <string name="ui_start_body">Choose a folder of images to reorder and renumber them.</string>
+    <string name="ui_choose_folder">Choose folder</string>
+    <string name="ui_recent_folders">Recent folders</string>
+
+    <!-- Grid screen -->
+    <string name="ui_subtitle">%1$d selected of %2$d</string>
+    <string name="ui_back">Back</string>
+    <string name="ui_no_images">No images in this folder</string>
+    <string name="ui_select_all">Select all</string>
+    <string name="ui_clear">Clear</string>
+    <string name="ui_sort_by_name">Sort by name</string>
+    <string name="ui_sort_by_date">Sort by date</string>
+    <string name="ui_change_folder">Change folder</string>
+    <string name="ui_undo">Undo</string>
+    <string name="ui_select_first">Select images first</string>
+    <string name="ui_selected">Selected</string>
+    <string name="ui_not_selected">Not selected</string>
+    <plurals name="ui_rename_button">
+        <item quantity="one">Rename %d file</item>
+        <item quantity="other">Rename %d files</item>
+    </plurals>
+
+    <!-- Rename -->
+    <plurals name="ui_confirm_title">
+        <item quantity="one">Rename %d file?</item>
+        <item quantity="other">Rename %d files?</item>
+    </plurals>
+    <string name="ui_confirm_note">Files are numbered in grid order. You can undo this afterwards.</string>
+    <string name="ui_preview_line">%1$s → %2$s</string>
+    <string name="ui_preview_ellipsis">…</string>
+    <string name="ui_rename">Rename</string>
+    <string name="ui_cancel">Cancel</string>
+    <string name="ui_ok">OK</string>
+    <string name="ui_conflict_title">Name conflict</string>
+    <string name="ui_conflict_message">These names already belong to other files in this folder. Rename or move them first:</string>
+    <plurals name="ui_conflict_more">
+        <item quantity="one">…and %d more</item>
+        <item quantity="other">…and %d more</item>
+    </plurals>
+    <string name="ui_progress_rename_title">Renaming files</string>
+    <string name="ui_progress_undo_title">Restoring names</string>
+    <string name="ui_progress_percent">%1$d%%</string>
+    <plurals name="ui_renamed">
+        <item quantity="one">Renamed %d file</item>
+        <item quantity="other">Renamed %d files</item>
+    </plurals>
+    <string name="ui_rename_failed_title">Rename failed</string>
+
+    <!-- Undo -->
+    <string name="ui_undo_title">Undo last rename?</string>
+    <plurals name="ui_undo_message">
+        <item quantity="one">%d file will get its previous name back.</item>
+        <item quantity="other">%d files will get their previous names back.</item>
+    </plurals>
+    <plurals name="ui_undone">
+        <item quantity="one">Restored %d file</item>
+        <item quantity="other">Restored %d files</item>
+    </plurals>
+    <string name="ui_undo_failed_title">Undo failed</string>
+
+    <!-- Errors -->
+    <string name="ui_load_failed_title">Couldn\'t read folder</string>
+    <string name="ui_check_failed_title">Couldn\'t check names</string>
+</resources>

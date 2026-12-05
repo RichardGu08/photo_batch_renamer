@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="ui_grid_spacing">2dp</dimen>
+    <dimen name="ui_tile_overlay_margin">6dp</dimen>
+    <dimen name="ui_check_size">22dp</dimen>
+    <dimen name="ui_badge_min_width">20dp</dimen>
+    <dimen name="ui_badge_height">20dp</dimen>
+    <dimen name="ui_badge_padding_horizontal">6dp</dimen>
+    <dimen name="ui_drag_elevation">8dp</dimen>
+    <dimen name="ui_screen_padding">24dp</dimen>
+    <dimen name="ui_start_icon_size">72dp</dimen>
+    <dimen name="ui_section_spacing">16dp</dimen>
+    <dimen name="ui_recent_row_height">56dp</dimen>
+    <dimen name="ui_recent_icon_size">24dp</dimen>
+    <dimen name="ui_bottom_bar_padding">12dp</dimen>
+    <dimen name="ui_bottom_bar_gap">12dp</dimen>
+    <dimen name="ui_dialog_padding">24dp</dimen>
+</resources>

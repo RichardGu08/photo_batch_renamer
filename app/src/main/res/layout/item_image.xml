@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<app.reorderrename.ui.SquareFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?attr/colorSurfaceVariant"
+    android:clickable="true"
+    android:focusable="true"
+    android:foreground="?attr/selectableItemBackground">
+
+    <ImageView
+        android:id="@+id/thumb"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <TextView
+        android:id="@+id/badge"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/ui_badge_height"
+        android:layout_gravity="top|start"
+        android:layout_margin="@dimen/ui_tile_overlay_margin"
+        android:background="@drawable/ui_badge_bg"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:minWidth="@dimen/ui_badge_min_width"
+        android:paddingHorizontal="@dimen/ui_badge_padding_horizontal"
+        android:textColor="#FFFFFFFF"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:text="12"
+        tools:visibility="visible" />
+
+    <ImageView
+        android:id="@+id/check"
+        android:layout_width="@dimen/ui_check_size"
+        android:layout_height="@dimen/ui_check_size"
+        android:layout_gravity="top|end"
+        android:layout_margin="@dimen/ui_tile_overlay_margin"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY"
+        android:src="@drawable/ui_check_unselected" />
+</app.reorderrename.ui.SquareFrameLayout>
