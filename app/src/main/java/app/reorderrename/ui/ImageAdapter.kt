@@ -20,11 +20,12 @@ import kotlin.math.abs
  * Grid of thumbnails, used for both steps:
  * - [Mode.SELECT]: tap toggles selection; check circle shown; unselected tiles slightly dimmed.
  * - [Mode.ORDER]: only the selected images; each shows its future number (zero-padded);
- *   touch-and-hold briefly (no long press needed) starts a drag via [onStartDrag].
+ *   tap picks several (check + shrink), touch-and-hold briefly starts a drag via [onStartDrag].
+ *   A carried group shows as one tile with its number range, e.g. "04–07".
  */
 class ImageAdapter(
     private val onTileClick: (ImageItem) -> Unit,
-    private val onStartDrag: (RecyclerView.ViewHolder) -> Unit,
+    private val onStartDrag: (RecyclerView.ViewHolder, ImageItem) -> Unit,
 ) : RecyclerView.Adapter<ImageAdapter.Holder>() {
 
     enum class Mode { SELECT, ORDER }
@@ -40,6 +41,16 @@ class ImageAdapter(
         val selected: Boolean,
         val badge: String?,
         val showCheck: Boolean,
+        val shrunk: Boolean = false,
+    )
+
+    private data class Submission(
+        val items: List<ImageItem>,
+        val selected: Set<String>,
+        val mode: Mode,
+        val picked: Set<String>,
+        val carryAnchorId: String?,
+        val carryCount: Int,
     )
 
     var mode: Mode = Mode.SELECT
@@ -50,20 +61,33 @@ class ImageAdapter(
     private var nextStableId = 1L
 
     private var dragging = false
-    private var pending: Triple<List<ImageItem>, Set<String>, Mode>? = null
+    private var pending: Submission? = null
+    private var picked: Set<String> = emptySet()
+    private var carryAnchorId: String? = null
+    private var carryCount: Int = 0
 
     init {
         setHasStableIds(true)
     }
 
     /** Replace contents. While a drag is in progress the update is deferred until the drop. */
-    fun submit(items: List<ImageItem>, selected: Set<String>, newMode: Mode) {
+    fun submit(
+        items: List<ImageItem>,
+        selected: Set<String>,
+        newMode: Mode,
+        newPicked: Set<String> = emptySet(),
+        newCarryAnchorId: String? = null,
+        newCarryCount: Int = 0,
+    ) {
         if (dragging) {
-            pending = Triple(items, selected, newMode)
+            pending = Submission(items, selected, newMode, newPicked, newCarryAnchorId, newCarryCount)
             return
         }
         pending = null
         mode = newMode
+        picked = newPicked
+        carryAnchorId = newCarryAnchorId
+        carryCount = newCarryCount
         val newTiles = buildTiles(items, selected, newMode)
         val oldTiles = tiles
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
@@ -95,7 +119,7 @@ class ImageAdapter(
         dragging = false
         val p = pending
         if (p != null) {
-            submit(p.first, p.second, p.third)
+            submit(p.items, p.selected, p.mode, p.picked, p.carryAnchorId, p.carryCount)
         } else {
             refreshBadges()
         }
@@ -122,10 +146,19 @@ class ImageAdapter(
                 Tile(item, item.documentId in selected, badge = null, showCheck = true)
             }
             Mode.ORDER -> {
-                // Same width rule as the renamer: digits of the count.
-                val width = items.size.toString().length
-                items.mapIndexed { index, item ->
-                    Tile(item, true, badge = (index + 1).toString().padStart(width, '0'), showCheck = false)
+                val anchor = carryAnchorId
+                val extra = if (anchor != null && carryCount > 1) carryCount - 1 else 0
+                // Same width rule as the renamer: digits of the (full) count.
+                val width = (items.size + extra).toString().length
+                fun pad(n: Int) = n.toString().padStart(width, '0')
+                var number = 0
+                items.map { item ->
+                    val isAnchor = extra > 0 && item.documentId == anchor
+                    val first = number + 1
+                    number += if (isAnchor) carryCount else 1
+                    val badge = if (isAnchor) "${pad(first)}–${pad(number)}" else pad(first)
+                    val isPicked = item.documentId in picked
+                    Tile(item, isPicked, badge = badge, showCheck = isPicked, shrunk = isPicked && !isAnchor)
                 }
             }
         }
@@ -145,7 +178,7 @@ class ImageAdapter(
         val slop = ViewConfiguration.get(parent.context).scaledTouchSlop
         binding.root.setOnClickListener {
             val pos = holder.bindingAdapterPosition
-            if (mode == Mode.SELECT && pos != RecyclerView.NO_POSITION && pos < tiles.size) {
+            if (pos != RecyclerView.NO_POSITION && pos < tiles.size) {
                 onTileClick(tiles[pos].item)
             }
         }
@@ -158,9 +191,10 @@ class ImageAdapter(
                     holder.downY = ev.rawY
                     holder.startDragRunnable?.let { v.removeCallbacks(it) }
                     val r = Runnable {
-                        if (holder.bindingAdapterPosition != RecyclerView.NO_POSITION) {
+                        val pos = holder.bindingAdapterPosition
+                        if (pos != RecyclerView.NO_POSITION && pos < tiles.size) {
                             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                            onStartDrag(holder)
+                            onStartDrag(holder, tiles[pos].item)
                         }
                     }
                     holder.startDragRunnable = r
@@ -221,7 +255,10 @@ class ImageAdapter(
         } else {
             b.check.visibility = View.GONE
         }
-        b.thumb.alpha = if (tile.selected || !tile.showCheck) 1f else UNSELECTED_ALPHA
+        b.thumb.alpha = if (mode == Mode.ORDER || tile.selected) 1f else UNSELECTED_ALPHA
+        val scale = if (tile.shrunk) PICKED_SCALE else 1f
+        b.thumb.scaleX = scale
+        b.thumb.scaleY = scale
         b.root.contentDescription = if (tile.badge != null) {
             context.getString(R.string.ui_order_tile_description, tile.badge, tile.item.name)
         } else {
@@ -234,6 +271,7 @@ class ImageAdapter(
         const val PAYLOAD_STATE = "state"
         const val THUMB_SIZE_PX = 300
         const val UNSELECTED_ALPHA = 0.6f
+        const val PICKED_SCALE = 0.86f
         const val HOLD_TO_DRAG_MS = 150L
     }
 }

@@ -30,7 +30,9 @@
         <item quantity="one">%d image</item>
         <item quantity="other">%d images</item>
     </plurals>
-    <string name="ui_order_hint">Touch and hold a photo, then drag it to its new spot. The numbers are the new file names.</string>
+    <string name="ui_order_hint">Hold a photo, then drag it to a new spot. To move several at once, tap them first, then hold one of them and drag. Numbers are the new file names.</string>
+    <string name="ui_order_subtitle_picked">%1$s · %2$d picked</string>
+    <string name="ui_clear_picks">Clear picks</string>
     <string name="ui_order_tile_description">Number %1$s, %2$s</string>
     <string name="ui_back_to_select">Back</string>
     <plurals name="ui_rename_button">

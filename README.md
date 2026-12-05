@@ -48,6 +48,9 @@ Every time you change files in the repository, a new APK is built and replaces t
 4. **Step 2 – arrange:** only the selected images are shown, each with the number it will
    get. **Touch and hold** a photo for a moment, then drag it to its new spot. Tap **Back**
    to change the selection (your arrangement is kept).
+   - **Move several at once:** tap photos to pick them (they shrink and get a check), then
+     hold any picked photo and drag. The group moves as one tile showing its number range
+     (e.g. 04–07) and lands together, keeping its order. Use **Clear picks** to unpick all.
 5. Tap **Rename N files**, check the preview, and confirm.
 6. Made a mistake? Back on step 1, tap **Undo** to restore the previous names.
 

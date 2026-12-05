@@ -50,7 +50,27 @@ data class UiState(
     val step: Step = Step.SELECT,
     /** Selected images in the order they'll be numbered (step 2). */
     val ordered: List<ImageItem> = emptyList(),
+    /** Step 2: images tapped to move together (documentIds). */
+    val picked: Set<String> = emptySet(),
+    /** Step 2, during a group drag: the whole group in order; [ordered] holds only its anchor. */
+    val carrying: List<ImageItem> = emptyList(),
+    val carryAnchorId: String? = null,
 ) {
+    /** [ordered] with any group being dragged put back in place. */
+    val fullOrder: List<ImageItem>
+        get() {
+            val anchor = carryAnchorId ?: return ordered
+            val idx = ordered.indexOfFirst { it.documentId == anchor }
+            val list = ordered.toMutableList()
+            if (idx >= 0) {
+                list.removeAt(idx)
+                list.addAll(idx, carrying)
+            } else {
+                list.addAll(carrying)
+            }
+            return list
+        }
+
     val selectedCount: Int get() = selected.size
     val allSelected: Boolean get() = items.isNotEmpty() && selected.size == items.size
 }
@@ -174,7 +194,7 @@ class MainViewModel(
                 val ordered = if (clearSelection) {
                     emptyList()
                 } else {
-                    current.ordered.mapNotNull { byId[it.documentId] }.filter { it.documentId in selected }
+                    current.fullOrder.mapNotNull { byId[it.documentId] }.filter { it.documentId in selected }
                 }
                 val step = if (clearSelection || ordered.isEmpty()) Step.SELECT else current.step
                 current.copy(
@@ -184,6 +204,9 @@ class MainViewModel(
                     hasUndo = computeHasUndo(treeUri),
                     step = step,
                     ordered = ordered,
+                    picked = if (clearSelection) emptySet() else current.picked.filterTo(HashSet()) { it in selected },
+                    carrying = emptyList(),
+                    carryAnchorId = null,
                 )
             }
         }
@@ -218,15 +241,59 @@ class MainViewModel(
         if (s.selected.isEmpty()) return false
         val selectedItems = s.items.filter { it.documentId in s.selected }
         val byId = selectedItems.associateBy { it.documentId }
-        val kept = s.ordered.mapNotNull { byId[it.documentId] }
+        val kept = s.fullOrder.mapNotNull { byId[it.documentId] }
         val keptIds = kept.mapTo(HashSet()) { it.documentId }
         val ordered = kept + selectedItems.filter { it.documentId !in keptIds }
-        _state.update { it.copy(step = Step.ORDER, ordered = ordered) }
+        _state.update {
+            it.copy(step = Step.ORDER, ordered = ordered, picked = emptySet(), carrying = emptyList(), carryAnchorId = null)
+        }
         return true
     }
 
     fun backToSelect() {
-        _state.update { it.copy(step = Step.SELECT) }
+        _state.update {
+            it.copy(step = Step.SELECT, ordered = it.fullOrder, picked = emptySet(), carrying = emptyList(), carryAnchorId = null)
+        }
+    }
+
+    /** Step 2: tap picks / unpicks an image for moving several at once. */
+    fun togglePick(documentId: String) {
+        _state.update {
+            if (it.step != Step.ORDER || it.carryAnchorId != null) {
+                it
+            } else {
+                it.copy(picked = if (documentId in it.picked) it.picked - documentId else it.picked + documentId)
+            }
+        }
+    }
+
+    fun clearPicks() {
+        _state.update { it.copy(picked = emptySet()) }
+    }
+
+    /**
+     * Called when a drag starts on [anchorId]. If it is one of 2+ picked images, the other picked
+     * images are lifted out so the group moves as one tile. Returns true if a group was formed.
+     */
+    fun beginGroupDrag(anchorId: String): Boolean {
+        val s = _state.value
+        if (s.step != Step.ORDER || s.carryAnchorId != null || anchorId !in s.picked || s.picked.size < 2) return false
+        val group = s.ordered.filter { it.documentId in s.picked }
+        if (group.size < 2) return false
+        val collapsed = s.ordered.filter { it.documentId !in s.picked || it.documentId == anchorId }
+        _state.update { it.copy(ordered = collapsed, carrying = group, carryAnchorId = anchorId) }
+        return true
+    }
+
+    /** Called when any drag ends: puts a carried group back where its anchor was dropped. */
+    fun endGroupDrag() {
+        _state.update {
+            if (it.carryAnchorId == null) {
+                it
+            } else {
+                it.copy(ordered = it.fullOrder, carrying = emptyList(), carryAnchorId = null, picked = emptySet())
+            }
+        }
     }
 
     /** Drag move in step 2. */
@@ -245,7 +312,13 @@ class MainViewModel(
 
     fun setSort(mode: SortMode) {
         _state.update {
-            it.copy(sortMode = mode, items = sortItems(it.items, mode), ordered = sortItems(it.ordered, mode))
+            it.copy(
+                sortMode = mode,
+                items = sortItems(it.items, mode),
+                ordered = sortItems(it.fullOrder, mode),
+                carrying = emptyList(),
+                carryAnchorId = null,
+            )
         }
     }
 
@@ -266,7 +339,7 @@ class MainViewModel(
     /** Arranged items (step 2) -> new names. Empty if nothing is arranged. */
     fun buildPlan(): List<RenameEntry> {
         val s = _state.value
-        val names = s.ordered.map { it.name }
+        val names = s.fullOrder.map { it.name }
         if (names.isEmpty()) return emptyList()
         return RenamePlanner.plan(names)
     }

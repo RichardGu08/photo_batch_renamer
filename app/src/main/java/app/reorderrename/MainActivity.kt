@@ -135,8 +135,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupGrid() {
         adapter = ImageAdapter(
-            onTileClick = { item -> viewModel.toggleSelect(item.documentId) },
-            onStartDrag = { holder -> itemTouchHelper.startDrag(holder) },
+            onTileClick = { item ->
+                if (viewModel.state.value.step == Step.ORDER) {
+                    viewModel.togglePick(item.documentId)
+                } else {
+                    viewModel.toggleSelect(item.documentId)
+                }
+            },
+            onStartDrag = { holder, item ->
+                // Holding a picked image gathers all picked images into it before the drag starts.
+                if (viewModel.beginGroupDrag(item.documentId)) render(viewModel.state.value)
+                itemTouchHelper.startDrag(holder)
+            },
         )
         binding.grid.layoutManager = GridLayoutManager(this, SPAN_COUNT)
         binding.grid.adapter = adapter
@@ -148,6 +158,7 @@ class MainActivity : AppCompatActivity() {
             adapter,
             resources.getDimension(R.dimen.ui_drag_elevation),
             isEnabled = { viewModel.state.value.step == Step.ORDER },
+            onDragEnded = { viewModel.endGroupDrag() },
         ) { from, to -> viewModel.move(from, to) }
         itemTouchHelper = ItemTouchHelper(dragCallback)
         itemTouchHelper.attachToRecyclerView(binding.grid)
@@ -162,6 +173,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 R.id.action_sort -> {
                     viewModel.toggleSort()
+                    true
+                }
+                R.id.action_clear_picks -> {
+                    viewModel.clearPicks()
                     true
                 }
                 R.id.action_change_folder -> {
@@ -211,13 +226,21 @@ class MainActivity : AppCompatActivity() {
         if (inGrid) {
             val ordering = state.step == Step.ORDER
             if (ordering) {
-                val n = state.ordered.size
+                val n = state.fullOrder.size
                 binding.toolbar.title = getString(R.string.ui_order_title)
-                binding.toolbar.subtitle = resources.getQuantityString(R.plurals.ui_order_subtitle, n, n)
+                val images = resources.getQuantityString(R.plurals.ui_order_subtitle, n, n)
+                binding.toolbar.subtitle = if (state.picked.isEmpty()) {
+                    images
+                } else {
+                    getString(R.string.ui_order_subtitle_picked, images, state.picked.size)
+                }
                 adapter.submit(
                     state.ordered,
                     state.ordered.mapTo(HashSet()) { it.documentId },
                     ImageAdapter.Mode.ORDER,
+                    state.picked,
+                    state.carryAnchorId,
+                    state.carrying.size,
                 )
                 binding.renameButton.text = resources.getQuantityString(R.plurals.ui_rename_button, n, n)
             } else {
@@ -264,6 +287,8 @@ class MainActivity : AppCompatActivity() {
             item.isEnabled = state.items.isNotEmpty()
             item.isVisible = state.step == Step.SELECT
         }
+        menu.findItem(R.id.action_clear_picks)?.isVisible =
+            state.step == Step.ORDER && state.picked.isNotEmpty()
         menu.findItem(R.id.action_sort)?.let { item ->
             if (state.sortMode == SortMode.NAME) {
                 item.title = getString(R.string.ui_sort_by_date)

@@ -9,6 +9,13 @@
         app:showAsAction="ifRoom" />
 
     <item
+        android:id="@+id/action_clear_picks"
+        android:icon="@drawable/ui_ic_clear"
+        android:title="@string/ui_clear_picks"
+        android:visible="false"
+        app:showAsAction="ifRoom" />
+
+    <item
         android:id="@+id/action_sort"
         android:icon="@drawable/ui_ic_schedule"
         android:title="@string/ui_sort_by_date"

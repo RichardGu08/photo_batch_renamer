@@ -11,6 +11,7 @@ class DragCallback(
     private val adapter: ImageAdapter,
     private val liftElevationPx: Float,
     private val isEnabled: () -> Boolean,
+    private val onDragEnded: () -> Unit,
     private val onMoved: (from: Int, to: Int) -> Unit,
 ) : ItemTouchHelper.SimpleCallback(
     ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT,
@@ -62,6 +63,7 @@ class DragCallback(
             .translationZ(0f)
             .setDuration(ANIM_MS)
             .start()
+        onDragEnded()
         // Post so adapter updates never run while RecyclerView is in a layout pass.
         recyclerView.post { adapter.endDrag() }
     }
